@@ -259,8 +259,10 @@ impl Invocation {
         out
     }
 
+    /// La commande prête à lancer, sans fenêtre de console.
     pub fn to_command(&self) -> Command {
         let mut cmd = Command::new(&self.program);
+        hide_console(&mut cmd);
         cmd.args(&self.args);
         cmd
     }
@@ -487,7 +489,6 @@ pub async fn run(invocation: &Invocation, timeout: Duration) -> Result<Outcome, 
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    hide_console(&mut cmd);
     let child = cmd
         .spawn()
         .map_err(|e| format!("{} : {e}", invocation.program))?;
@@ -510,14 +511,21 @@ pub async fn run(invocation: &Invocation, timeout: Duration) -> Result<Outcome, 
     })
 }
 
+/// CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP.
+#[cfg(windows)]
+const CONSOLE_CACHEE: u32 = 0x0800_0200;
+
 /// Pas de fenêtre de console qui clignote sous Windows, et un groupe de
 /// processus à tuer d'un bloc.
-pub fn hide_console(cmd: &mut Command) {
+fn hide_console(cmd: &mut Command) {
     #[cfg(windows)]
     {
         // `tokio::process::Command` porte sa propre `creation_flags` sous
         // Windows : le trait de la bibliothèque standard n'a pas à être importé.
-        cmd.creation_flags(0x0800_0008);
+        // Console cachée et groupe de processus, jamais DETACHED_PROCESS
+        // (0x8) : Windows ignorerait alors CREATE_NO_WINDOW, et chaque
+        // programme lancé par cet enfant ouvrirait sa propre fenêtre noire.
+        cmd.creation_flags(CONSOLE_CACHEE);
     }
     #[cfg(not(windows))]
     {

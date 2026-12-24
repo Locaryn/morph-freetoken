@@ -158,7 +158,6 @@ async fn surveiller_le_serveur(
     port: u16,
 ) -> ExitCode {
     let mut cmd = invocation.to_command();
-    ft::hide_console(&mut cmd);
     cmd.stdin(std::process::Stdio::null());
     let statut = match cmd.spawn() {
         Ok(mut enfant) => enfant.wait().await,
